@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Scrap This: Freedom Cannon</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0d0a07;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    #game-container {
+      position: relative;
+      width: 100%;
+      max-width: 500px;
+      height: 100%;
+      max-height: 900px;
+      background: #1a120b;
+      box-shadow: 0 0 30px rgba(0,0,0,0.85);
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #hud {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      color: #fff;
+      font-weight: 800;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.9);
+      font-size: 15px;
+      z-index: 5;
+      gap: 6px;
+    }
+    .badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(18, 11, 5, 0.78);
+      padding: 5px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .coin-badge { border: 2px solid #c87533; color: #ffcf96; }
+    .copper-coin {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #f5b982, #b85e24 65%, #6e310c);
+      border: 2px solid #ffd5a6;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: #542206;
+      font-weight: 900;
+    }
+    .wave-badge { border: 2px solid #f4c430; color: #ffe885; }
+    .lives-badge { border: 2px solid #e04f3e; color: #ffb3aa; }
+    #overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(10, 8, 6, 0.78);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 24px;
+      color: #fff;
+      z-index: 20;
+    }
+    #overlay h1 {
+      margin: 0 0 8px;
+      font-size: 32px;
+      color: #ffcf40;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      text-shadow: 0 3px 8px rgba(0,0,0,0.9);
+    }
+    #overlay p {
+      margin: 6px 0 20px;
+      font-size: 15px;
+      color: #f0dfd1;
+      max-width: 330px;
+      line-height: 1.45;
+    }
+    button {
+      background: linear-gradient(180deg, #f4c430, #c87533);
+      border: 2px solid #fff2cc;
+      color: #1c1005;
+      font-size: 20px;
+      font-weight: 900;
+      padding: 12px 34px;
+      border-radius: 10px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.6);
+      text-transform: uppercase;
+      position: relative;
+      z-index: 25;
+      pointer-events: auto;
+    }
+    button:active { transform: scale(0.96); }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <div id="hud">
+      <div class="badge coin-badge">
+        <span class="copper-coin">¢</span>
+        <span id="coin-count">0</span>
+      </div>
+      <div class="badge wave-badge">LVL <span id="wave-num">1</span></div>
+      <div class="badge lives-badge">♥ <span id="lives-num">3</span></div>
+    </div>
+
+    <canvas id="gameCanvas" width="480" height="800"></canvas>
+
+    <div id="overlay">
+      <h1 id="overlay-title">Scrap This</h1>
+      <p id="overlay-desc">
+        Drag (or A/D / Arrows) to move the Freedom Cannon.<br/>
+        <strong>Each level:</strong> a new sculpture &amp; pattern.<br/>
+        <strong>Level 10:</strong> Main Boss shoots back &amp; drops sculptures!<br/>
+        <strong>Level 11+:</strong> Loops with 2 hits per sculpture.
+      </p>
+      <button id="start-btn" type="button" onclick="startGame()">PLAY</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const coinEl = document.getElementById("coin-count");
+    const waveEl = document.getElementById("wave-num");
+    const livesEl = document.getElementById("lives-num");
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlay-title");
+    const overlayDesc = document.getElementById("overlay-desc");
+    const startBtn = document.getElementById("start-btn");
+
+    function loadImg(src) {
+      const img = new Image();
+      img.src = src;
+      return img;
+    }
+
+    const bgImg = loadImg("background.jpg");
+    const bossImg = loadImg("boss.PNG");
+    const bulletImg = loadImg("bullet.PNG");
+    const playerImg = loadImg("player.PNG");
+    const enemyImgs = [
+      loadImg("enemy1.PNG"),
+      loadImg("enemy2.PNG"),
+      loadImg("enemy3.PNG"),
+      loadImg("enemy4.PNG"),
+      loadImg("enemy5.PNG"),
+      loadImg("enemy6.PNG"),
+      loadImg("enemy7.PNG")
+    ];
+const playlist = ["music1.mp3", "music2.mp3", "music3.mp3", "music4.mp3", "music5.mp3"];
+    let trackIndex = 0;
+    const bgMusic = new Audio(playlist[0]);
+    bgMusic.volume = 0.5;
+
+    // Automatically move to the next song when one finishes
+    bgMusic.addEventListener("ended", function() {
+      trackIndex = (trackIndex + 1) % playlist.length;
+      bgMusic.src = playlist[trackIndex];
+      bgMusic.play().catch(function() {});
+    });
+    let running = false;
+    let time = 0;
+    let coins = 0;
+    let level = 1;
+    let lives = 3;
+    let invulnTimer = 0;
+    let bossesDefeated = 0;
+    let fireCooldown = 0;
+    let bossActive = null;
+
+    const player = {
+      x: canvas.width / 2,
+      y: canvas.height - 85,
+      w: 64,
+      h: 64,
+      speed: 6.5
+    };
+
+    let bullets = [];
+    let enemyBullets = [];
+    let enemies = [];
+    let thrownSculptures = [];
+    let floatingTexts = [];
+    let keys = {};
+    let pointerX = null;
+
+    window.addEventListener("keydown", function(e) { keys[e.code] = true; });
+    window.addEventListener("keyup", function(e) { keys[e.code] = false; });
+
+    function updatePointer(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      pointerX = (clientX - rect.left) * (canvas.width / rect.width);
+    }
+
+    canvas.addEventListener("touchstart", function(e) {
+      e.preventDefault();
+      updatePointer(e.touches[0].clientX);
+    }, { passive: false });
+    canvas.addEventListener("touchmove", function(e) {
+      e.preventDefault();
+      updatePointer(e.touches[0].clientX);
+    }, { passive: false });
+    canvas.addEventListener("touchend", function() { pointerX = null; });
+
+    let mouseDown = false;
+    canvas.addEventListener("mousedown", function(e) { mouseDown = true; updatePointer(e.clientX); });
+    canvas.addEventListener("mousemove", function(e) { if (mouseDown) updatePointer(e.clientX); });
+    window.addEventListener("mouseup", function() { mouseDown = false; pointerX = null; });
+
+    function startLevel(lvl) {
+      level = lvl;
+      waveEl.textContent = level;
+      enemies = [];
+      thrownSculptures = [];
+      enemyBullets = [];
+      bossActive = null;
+
+      const stageInLoop = ((level - 1) % 10) + 1;
+      const loopNum = Math.floor((level - 1) / 10);
+      const hpPerEnemy = 1 + loopNum;
+
+      if (stageInLoop === 10) {
+        const bonus = (bossesDefeated + 1) * 5;
+        bossActive = {
+          x: canvas.width / 2,
+          y: 120,
+          w: 118,
+          h: 118,
+          dir: 1,
+          speed: 2.0 + loopNum * 0.4,
+          hp: 24 + loopNum * 12,
+          maxHp: 24 + loopNum * 12,
+          bonus: bonus,
+          shootTimer: 55,
+          throwTimer: 110,
+          nextSculptureIdx: 0
+        };
+        addFloatingText(canvas.width / 2, 205, "BOSS! +" + bonus + "¢", "#ffcf40");
+        return;
+      }
+
+      const img = enemyImgs[(stageInLoop - 1) % enemyImgs.length];
+      const count = 8 + Math.min(stageInLoop, 6);
+      const speedBoost = 1 + loopNum * 0.2;
+
+      for (let i = 0; i < count; i++) {
+        const col = i % 5;
+        const row = Math.floor(i / 5);
+        enemies.push({
+          img: img,
+          pattern: stageInLoop,
+          baseX: 80 + col * 80,
+          baseY: 95 + row * 70,
+          x: 80 + col * 80,
+          y: 95 + row * 70,
+          w: 54,
+          h: 54,
+          hp: hpPerEnemy,
+          maxHp: hpPerEnemy,
+          phase: i * 0.7,
+          dir: stageInLoop === 2 ? -1 : 1,
+          speed: (1.5 + stageInLoop * 0.12) * speedBoost
+        });
+      }
+
+      const labels = [
+        "", "WAVE 1", "WAVE 2", "WAVE 3", "WAVE 4",
+        "WAVE 5", "WAVE 6", "WAVE 7", "WAVE 8", "WAVE 9"
+      ];
+      addFloatingText(
+        canvas.width / 2,
+        canvas.height / 2 - 40,
+        labels[stageInLoop] + (hpPerEnemy > 1 ? " (" + hpPerEnemy + " HITS)" : ""),
+        "#ffe885"
+      );
+    }
+
+    function addCoins(amount, x, y, customLabel) {
+      coins += amount;
+      coinEl.textContent = coins;
+      addFloatingText(x, y, customLabel || ("+" + amount + "¢"), amount > 1 ? "#ffcf40" : "#ffb066");
+    }
+
+    function addFloatingText(x, y, text, color) {
+      floatingTexts.push({ x: x, y: y, text: text, color: color, life: 50 });
+    }
+
+    function damagePlayer() {
+      if (invulnTimer > 0) return;
+      lives--;
+      livesEl.textContent = lives;
+      invulnTimer = 85;
+      addFloatingText(player.x, player.y - 40, "HIT!", "#ff5544");
+      if (lives <= 0) gameOver();
+    }
+
+    window.startGame = function() {
+     bgMusic.currentTime = 0;
+      bgMusic.play().catch(function() {});  
+coins = 0;
+      lives = 3;
+      bossesDefeated = 0;
+      invulnTimer = 0;
+      bullets = [];
+      enemyBullets = [];
+      thrownSculptures = [];
+      floatingTexts = [];
+      player.x = canvas.width / 2;
+      coinEl.textContent = "0";
+      livesEl.textContent = "3";
+      startLevel(1);
+      overlay.style.display = "none";
+      running = true;
+      requestAnimationFrame(loop);
+    };
+
+    function gameOver() {
+      running = false;
+      overlayTitle.textContent = "Scrapped!";
+      overlayDesc.innerHTML = "Reached <strong>Level " + level + "</strong><br/>Collected <strong>" + coins + " Copper Coins</strong>.";
+      startBtn.textContent = "PLAY AGAIN";
+      overlay.style.display = "flex";
+    }
+
+    startBtn.addEventListener("click", window.startGame);
+
+    function update() {
+      time += 0.04;
+      if (invulnTimer > 0) invulnTimer--;
+
+      if (keys["ArrowLeft"] || keys["KeyA"]) player.x -= player.speed;
+      if (keys["ArrowRight"] || keys["KeyD"]) player.x += player.speed;
+      if (pointerX !== null) player.x += (pointerX - player.x) * 0.28;
+      player.x = Math.max(player.w / 2, Math.min(canvas.width - player.w / 2, player.x));
+
+      fireCooldown--;
+      if (fireCooldown <= 0) {
+        bullets.push({ x: player.x, y: player.y - 34, w: 18, h: 36, speed: 9.5 });
+        fireCooldown = 13;
+      }
+
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        bullets[i].y -= bullets[i].speed;
+        if (bullets[i].y + bullets[i].h < 0) bullets.splice(i, 1);
+      }
+
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        switch (e.pattern) {
+          case 1:
+            e.x -= e.speed;
+            if (e.x < -30) { e.x = canvas.width + 30; e.y += 42; }
+            break;
+          case 2:
+            e.x += e.speed;
+            if (e.x > canvas.width + 30) { e.x = -30; e.y += 42; }
+            break;
+          case 3:
+            e.x += e.dir * e.speed * 0.9;
+            if (e.x < 35 || e.x > canvas.width - 35) { e.dir *= -1; e.baseY += 20; }
+            e.y = e.baseY + Math.sin(time * 2.2 + e.phase) * 32;
+            break;
+          case 4:
+            e.x = e.baseX + Math.cos(time * 1.4 + e.phase) * 48;
+            e.y = e.baseY + Math.sin(time * 1.4 + e.phase) * 36;
+            e.baseY += 0.16;
+            break;
+          case 5:
+            e.x += e.dir * e.speed * 1.25;
+            if (e.x < 32 || e.x > canvas.width - 32) e.dir *= -1;
+            e.y += 0.45;
+            break;
+          case 6:
+            e.x = canvas.width / 2 + Math.sin(time * 1.1 + e.phase) * 185;
+            e.y = e.baseY + Math.sin(time * 2.2 + e.phase) * 38;
+            e.baseY += 0.15;
+            break;
+          case 7:
+            e.x += Math.sin(time * 2.6 + e.phase) * 3.8;
+            e.y += 0.52;
+            break;
+          default:
+            e.x = e.baseX + Math.sin(time * 1.9 + e.phase) * 75;
+            e.y = e.baseY + Math.cos(time * 1.3 + e.phase) * 24;
+            e.baseY += 0.25;
+            break;
+        }
+        if (e.y > canvas.height - 60) {
+          e.y = 70;
+          e.baseY = 70;
+        }
+      }
+
+      if (bossActive) {
+        const b = bossActive;
+        b.x += b.dir * b.speed;
+        if (b.x < 70 || b.x > canvas.width - 70) b.dir *= -1;
+
+        b.shootTimer--;
+        if (b.shootTimer <= 0) {
+          enemyBullets.push({ x: b.x, y: b.y + 42, r: 8, speed: 4.8 });
+          b.shootTimer = 50;
+        }
+
+        b.throwTimer--;
+        if (b.throwTimer <= 0) {
+          const img = enemyImgs[b.nextSculptureIdx % enemyImgs.length];
+          b.nextSculptureIdx++;
+          thrownSculptures.push({
+            img: img,
+            x: b.x,
+            y: b.y + 40,
+            vx: (player.x - b.x) * 0.008,
+            vy: 3.1,
+            w: 44,
+            h: 44
+          });
+          b.throwTimer = 115;
+        }
+      }
+
+      for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        const eb = enemyBullets[i];
+        eb.y += eb.speed;
+        if (Math.hypot(eb.x - player.x, eb.y - player.y) < 30) {
+          enemyBullets.splice(i, 1);
+          damagePlayer();
+          continue;
+        }
+        if (eb.y > canvas.height + 20) enemyBullets.splice(i, 1);
+      }
+
+      for (let i = thrownSculptures.length - 1; i >= 0; i--) {
+        const ts = thrownSculptures[i];
+        ts.x += ts.vx;
+        ts.y += ts.vy;
+        if (Math.abs(ts.x - player.x) < 42 && Math.abs(ts.y - player.y) < 42) {
+          thrownSculptures.splice(i, 1);
+          damagePlayer();
+          continue;
+        }
+        if (ts.y > canvas.height + 50) thrownSculptures.splice(i, 1);
+      }
+
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const bl = bullets[i];
+        let hit = false;
+
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const e = enemies[j];
+          if (Math.abs(bl.x - e.x) < (bl.w + e.w) / 2 && Math.abs(bl.y - e.y) < (bl.h + e.h) / 2) {
+            hit = true;
+            e.hp--;
+            addCoins(1, e.x, e.y - 16);
+            if (e.hp <= 0) enemies.splice(j, 1);
+            break;
+          }
+        }
+
+        if (!hit) {
+          for (let j = thrownSculptures.length - 1; j >= 0; j--) {
+            const ts = thrownSculptures[j];
+            if (Math.abs(bl.x - ts.x) < (bl.w + ts.w) / 2 && Math.abs(bl.y - ts.y) < (bl.h + ts.h) / 2) {
+              hit = true;
+              addCoins(1, ts.x, ts.y - 12);
+              thrownSculptures.splice(j, 1);
+              break;
+            }
+          }
+        }
+
+        if (!hit && bossActive) {
+          const b = bossActive;
+          if (Math.abs(bl.x - b.x) < (bl.w + b.w) / 2 && Math.abs(bl.y - b.y) < (bl.h + b.h) / 2) {
+            hit = true;
+            b.hp--;
+            addCoins(1, bl.x, bl.y - 12);
+            if (b.hp <= 0) {
+              const bx = b.x, by = b.y, bonus = b.bonus;
+              bossesDefeated++;
+              bossActive = null;
+              thrownSculptures = [];
+              enemyBullets = [];
+              addCoins(bonus, bx, by, "BOSS +" + bonus + "¢!");
+            }
+          }
+        }
+
+        if (hit) bullets.splice(i, 1);
+      }
+
+      if (enemies.length === 0 && !bossActive) {
+        startLevel(level + 1);
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        floatingTexts[i].y -= 0.9;
+        floatingTexts[i].life--;
+        if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+      }
+    }
+
+    function drawBgCover() {
+      if (!bgImg.complete || bgImg.naturalWidth === 0) {
+        ctx.fillStyle = "#2b1d12";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+      const scale = Math.max(canvas.width / bgImg.naturalWidth, canvas.height / bgImg.naturalHeight);
+      const nw = bgImg.naturalWidth * scale;
+      const nh = bgImg.naturalHeight * scale;
+      ctx.drawImage(bgImg, (canvas.width - nw) / 2, (canvas.height - nh) / 2, nw, nh);
+    }
+
+    function drawPlayer() {
+      if (invulnTimer > 0 && Math.floor(invulnTimer / 6) % 2 === 0) return;
+      if (playerImg.complete && playerImg.naturalWidth > 0) {
+        ctx.drawImage(playerImg, player.x - player.w / 2, player.y - player.h / 2, player.w, player.h);
+        return;
+      }
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.fillStyle = "#f4c430";
+      ctx.fillRect(-26, 8, 52, 22);
+      ctx.fillStyle = "#1c1c1c";
+      ctx.fillRect(-26, 22, 52, 8);
+      ctx.fillStyle = "#5a5a5a";
+      ctx.fillRect(-10, -28, 20, 42);
+      ctx.fillStyle = "#c87533";
+      ctx.fillRect(-13, -30, 26, 6);
+      ctx.restore();
+    }
+
+    function draw() {
+      drawBgCover();
+
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.img.complete && e.img.naturalWidth > 0) {
+          ctx.drawImage(e.img, e.x - e.w / 2, e.y - e.h / 2, e.w, e.h);
+        } else {
+          ctx.fillStyle = "#c87533";
+          ctx.fillRect(e.x - e.w / 2, e.y - e.h / 2, e.w, e.h);
+        }
+        if (e.maxHp > 1) {
+          const bw = 34;
+          ctx.fillStyle = "#222";
+          ctx.fillRect(e.x - bw / 2, e.y - e.h / 2 - 7, bw, 4);
+          ctx.fillStyle = "#ffcf40";
+          ctx.fillRect(e.x - bw / 2, e.y - e.h / 2 - 7, bw * (e.hp / e.maxHp), 4);
+        }
+      }
+
+      for (let i = 0; i < thrownSculptures.length; i++) {
+        const ts = thrownSculptures[i];
+        if (ts.img.complete && ts.img.naturalWidth > 0) {
+          ctx.drawImage(ts.img, ts.x - ts.w / 2, ts.y - ts.h / 2, ts.w, ts.h);
+        }
+      }
+
+      if (bossActive) {
+        const b = bossActive;
+        if (bossImg.complete && bossImg.naturalWidth > 0) {
+          ctx.drawImage(bossImg, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+        } else {
+          ctx.fillStyle = "#d4af37";
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.w / 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const bw = 110;
+        ctx.fillStyle = "#222";
+        ctx.fillRect(b.x - bw / 2, b.y - b.h / 2 - 14, bw, 8);
+        ctx.fillStyle = "#ff4422";
+        ctx.fillRect(b.x - bw / 2, b.y - b.h / 2 - 14, bw * Math.max(0, b.hp / b.maxHp), 8);
+      }
+
+      for (let i = 0; i < enemyBullets.length; i++) {
+        const eb = enemyBullets[i];
+        ctx.fillStyle = "#ff3b1f";
+        ctx.beginPath();
+        ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffe885";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      for (let i = 0; i < bullets.length; i++) {
+        const bl = bullets[i];
+        if (bulletImg.complete && bulletImg.naturalWidth > 0) {
+          ctx.drawImage(bulletImg, bl.x - bl.w / 2, bl.y - bl.h / 2, bl.w, bl.h);
+        } else {
+          ctx.fillStyle = "#ffae00";
+          ctx.fillRect(bl.x - bl.w / 2, bl.y - bl.h / 2, bl.w, bl.h);
+        }
+      }
+
+      drawPlayer();
+
+      ctx.font = "900 18px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      for (let i = 0; i < floatingTexts.length; i++) {
+        const ft = floatingTexts[i];
+        ctx.globalAlpha = Math.max(0, ft.life / 50);
+        ctx.fillStyle = ft.color;
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 3;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function loop() {
+      if (!running) return;
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    bgImg.onload = function() { if (!running) draw(); };
+    draw();
+  </script>
+</body>
+</html>
